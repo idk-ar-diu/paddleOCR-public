@@ -1,0 +1,1479 @@
+<!doctype html>
+<html lang="zh-HK">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PaddleOCR Workbench</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --panel: #111827;
+            --panel-2: #1f2937;
+            --border: #334155;
+            --text: #e5e7eb;
+            --muted: #94a3b8;
+            --accent: #22c55e;
+            --warn: #f59e0b;
+            --danger: #ef4444;
+            --blue: #38bdf8;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: Segoe UI, sans-serif; color: var(--text); background: var(--bg); }
+        .toolbar {
+            position: sticky; top: 0; z-index: 5;
+            display: flex; gap: 8px; align-items: center;
+            padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--panel);
+        }
+        button, .btn {
+            background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+            border-radius: 8px; padding: 8px 10px; cursor: pointer;
+        }
+        button:hover, .btn:hover { border-color: var(--blue); }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary { background: #14532d; border-color: #16a34a; }
+        .layout {
+            display: grid;
+            grid-template-columns: 320px 1fr 430px;
+            height: calc(100vh - 56px);
+        }
+        .panel { border-right: 1px solid var(--border); overflow: auto; }
+        .panel-right { display: grid; grid-template-rows: 1fr 42%; }
+        .section { padding: 12px; border-bottom: 1px solid var(--border); }
+        .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; font-size: 12px; }
+        .queue-item {
+            background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+            margin-bottom: 10px; padding: 8px;
+        }
+        .queue-item.active { border-color: var(--blue); }
+        .queue-item-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 6px;
+            margin-top: 6px;
+        }
+        .queue-action-btn {
+            padding: 4px 8px;
+            font-size: 12px;
+            border-radius: 6px;
+        }
+        .group-section {
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 8px;
+            margin-bottom: 12px;
+            background: #0b1220;
+        }
+        .group-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            padding-bottom: 6px;
+            border-bottom: 1px dashed var(--border);
+        }
+        .group-title {
+            font-size: 12px;
+            color: var(--blue);
+            font-weight: 600;
+        }
+        .group-count {
+            font-size: 11px;
+            color: var(--muted);
+        }
+        .group-badge {
+            font-size: 11px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 1px 6px;
+            color: var(--blue);
+            background: #111827;
+        }
+        .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .tiny { color: var(--muted); font-size: 12px; }
+        .status { font-size: 11px; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); }
+        .progress { width: 100%; height: 8px; background: #0b1220; border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+        .progress > div { height: 100%; background: var(--accent); width: 0%; }
+        .viewer-wrap { position: relative; width: 100%; height: 100%; background: #020617; overflow: auto; }
+        #viewerCanvas { display: block; margin: 0 auto; }
+        .tabbar { display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+        .tabbar button.active { border-color: var(--blue); color: var(--blue); }
+        .list { padding: 10px; overflow: auto; height: calc(100% - 48px); }
+        .list-item {
+            border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 8px;
+            background: #0b1220;
+        }
+        .list-item.low { border-color: var(--warn); }
+        .list-item.no-text { border-color: var(--danger); }
+        .list-item.active { border-color: var(--blue); }
+        .pipeline-card {
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 10px;
+            margin-bottom: 10px;
+            background: #0b1220;
+        }
+        .pipeline-card.selected { border-color: var(--blue); }
+        .pipeline-img {
+            width: 100%;
+            height: 220px;
+            object-fit: contain;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            background: #020617;
+            margin: 8px 0;
+        }
+        .pipeline-meta {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+        .pipeline-note {
+            font-size: 12px;
+            color: var(--muted);
+            white-space: pre-wrap;
+            background: #020617;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 8px;
+            max-height: 130px;
+            overflow: auto;
+        }
+        input[type="range"] { width: 100%; }
+        textarea {
+            width: 100%; height: calc(100% - 90px); background: #020617; color: var(--text);
+            border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: Consolas, monospace;
+        }
+        .dropzone {
+            border: 1px dashed var(--border); border-radius: 10px; padding: 8px; text-align: center; color: var(--muted);
+        }
+        .conf-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: 8px;
+        }
+        .conf-btn {
+            padding: 4px 8px;
+            font-size: 12px;
+            border-radius: 999px;
+        }
+        .conf-btn.active {
+            border-color: var(--blue);
+            color: var(--blue);
+        }
+        .toolbar-stat {
+            font-size: 12px;
+            color: var(--muted);
+            padding: 4px 8px;
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            background: #0b1220;
+        }
+        .group-wrap {
+            display: flex;
+            gap: 6px;
+            margin-top: 6px;
+        }
+        .group-btn {
+            padding: 4px 8px;
+            font-size: 12px;
+        }
+        .queue-item.dragging {
+            opacity: 0.45;
+        }
+        .group-section.drop-active {
+            border-color: var(--blue);
+            box-shadow: inset 0 0 0 1px var(--blue);
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <label class="btn">新增檔案<input id="fileInput" type="file" multiple accept="image/*,application/pdf,.pdf" hidden></label>
+        <button id="startBtn" class="btn-primary">開始 OCR</button>
+        <button id="pauseBtn">暫停</button>
+        <button id="stopBtn">停止</button>
+        <button id="exportMdBtn">匯出 Markdown</button>
+        <button id="exportJsonBtn">匯出 JSON</button>
+        <div class="conf-wrap tiny">
+            <span>最低信心</span>
+            <button id="conf0Btn" class="conf-btn" type="button">0.0</button>
+            <button id="conf05Btn" class="conf-btn active" type="button">0.5</button>
+            <button id="conf07Btn" class="conf-btn" type="button">0.7</button>
+        </div>
+        <label class="tiny">OCR 語言</label>
+        <select id="ocrLangSelect" style="background:#1f2937;color:#e5e7eb;border:1px solid #334155;border-radius:8px;padding:6px 8px;">
+            <option value="auto">Auto</option>
+            <option value="zh-Hant">繁體中文</option>
+            <option value="en">English</option>
+            <option value="zh-Hans">简体中文</option>
+        </select>
+        <div id="runtimeText" class="toolbar-stat">時間 0.0s</div>
+        <div id="gpuText" class="toolbar-stat">GPU --</div>
+        <label class="tiny" style="margin-left:auto">低信心閾值 <span id="thVal">0.85</span></label>
+        <input id="threshold" type="range" min="0" max="1" step="0.01" value="0.85" style="width:140px" />
+        <label class="tiny"><input id="showLowOnly" type="checkbox" /> 只顯示低信心</label>
+    </div>
+
+    <div class="layout">
+        <div class="panel" style="padding:10px">
+            <div class="dropzone" id="dropzone">拖放圖片/PDF到此處（可多選）</div>
+            <div class="section">
+                <div class="tiny">總進度</div>
+                <div class="progress"><div id="overallProgress"></div></div>
+                <div id="overallText" class="tiny" style="margin-top:6px">0 / 0 完成</div>
+            </div>
+            <div class="section stats" id="stats"></div>
+            <div class="section" style="padding-top:0;">
+                <button id="addGroupBtn" class="group-btn" style="width:100%">新增分組區</button>
+            </div>
+            <div id="queue"></div>
+        </div>
+
+        <div class="panel">
+            <div class="viewer-wrap"><canvas id="viewerCanvas"></canvas></div>
+        </div>
+
+        <div class="panel-right">
+            <div class="panel" style="border-right:none; border-bottom:1px solid var(--border)">
+                <div class="tabbar">
+                    <button data-tab="text" class="active">Text List</button>
+                    <button data-tab="structured">Structured</button>
+                    <button data-tab="pipeline">Pipeline</button>
+                    <button data-tab="raw">Raw Data</button>
+                </div>
+                <div class="list" id="resultPanel"></div>
+            </div>
+            <div class="panel" style="border-right:none; padding:10px">
+                <div class="row" style="margin-bottom:8px"><strong>Markdown Output</strong>
+                    <div>
+                        <button id="regenMdBtn">重新生成</button>
+                        <button id="copyMdBtn">Copy</button>
+                    </div>
+                </div>
+                <label class="tiny"><input id="annotatedMd" type="checkbox"/> Annotated Markdown</label>
+                <textarea id="markdownBox" placeholder="OCR 完成後會自動生成"></textarea>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            files: [],
+            activeId: null,
+            running: false,
+            paused: false,
+            stopRequested: false,
+            threshold: 0.85,
+            showLowOnly: false,
+            activeTab: 'text',
+            hoverIndex: null,
+            selectedIndex: null,
+            minConfidence: 0.5,
+            ocrLang: 'auto',
+            processingElapsedSeconds: 0,
+            gpuStatus: null,
+            activeProcessingId: null,
+            runtimeTimer: null,
+            gpuPollTimer: null,
+            autoGroupCounter: 1,
+            draggingFileId: null,
+            groupBuckets: [],
+            cropMode: false,
+            cropTargetId: null,
+            cropPointerDown: false,
+            cropStart: null,
+            cropDraftRect: null,
+            cropRect: null,
+            activePdfPage: 0,
+        };
+
+        const refs = {
+            fileInput: document.getElementById('fileInput'),
+            startBtn: document.getElementById('startBtn'),
+            pauseBtn: document.getElementById('pauseBtn'),
+            stopBtn: document.getElementById('stopBtn'),
+            exportMdBtn: document.getElementById('exportMdBtn'),
+            exportJsonBtn: document.getElementById('exportJsonBtn'),
+            threshold: document.getElementById('threshold'),
+            thVal: document.getElementById('thVal'),
+            showLowOnly: document.getElementById('showLowOnly'),
+            conf0Btn: document.getElementById('conf0Btn'),
+            conf05Btn: document.getElementById('conf05Btn'),
+            conf07Btn: document.getElementById('conf07Btn'),
+            ocrLangSelect: document.getElementById('ocrLangSelect'),
+            runtimeText: document.getElementById('runtimeText'),
+            gpuText: document.getElementById('gpuText'),
+            addGroupBtn: document.getElementById('addGroupBtn'),
+            dropzone: document.getElementById('dropzone'),
+            overallProgress: document.getElementById('overallProgress'),
+            overallText: document.getElementById('overallText'),
+            stats: document.getElementById('stats'),
+            queue: document.getElementById('queue'),
+            canvas: document.getElementById('viewerCanvas'),
+            resultPanel: document.getElementById('resultPanel'),
+            markdownBox: document.getElementById('markdownBox'),
+            annotatedMd: document.getElementById('annotatedMd'),
+            regenMdBtn: document.getElementById('regenMdBtn'),
+            copyMdBtn: document.getElementById('copyMdBtn'),
+        };
+
+        const ctx = refs.canvas.getContext('2d');
+
+        function uid() { return Math.random().toString(36).slice(2); }
+        function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
+        function escapeHtml(str) {
+            return String(str)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#39;');
+        }
+
+        function isPdfFile(file) {
+            const name = String(file?.name || '');
+            const type = String(file?.type || '').toLowerCase();
+            return type === 'application/pdf' || /\.pdf$/i.test(name);
+        }
+
+        function isImageFile(file) {
+            const type = String(file?.type || '').toLowerCase();
+            return type.startsWith('image/');
+        }
+
+        function getActivePdfPageResult(active) {
+            const pages = Array.isArray(active?.result?.pages) ? active.result.pages : [];
+            if (!pages.length) return null;
+            const safeIndex = Math.max(0, Math.min(pages.length - 1, Number(state.activePdfPage || 0)));
+            return pages[safeIndex] || null;
+        }
+
+        function getDisplayItems(active) {
+            const result = active?.result;
+            if (!result) return [];
+            if (result.input_type === 'pdf') {
+                return getActivePdfPageResult(active)?.items || [];
+            }
+            return result.items || [];
+        }
+
+        function nextAutoGroupName() {
+            const name = `group-${state.autoGroupCounter}`;
+            state.autoGroupCounter += 1;
+            if (!state.groupBuckets.includes(name)) {
+                state.groupBuckets.push(name);
+            }
+            return name;
+        }
+
+        function createEmptyGroup() {
+            nextAutoGroupName();
+            renderQueue();
+        }
+
+        function addFiles(fileList) {
+            const batchGroup = nextAutoGroupName();
+            for (const file of fileList) {
+                if (!isImageFile(file) && !isPdfFile(file)) continue;
+                const id = uid();
+                state.files.push({
+                    id,
+                    file,
+                    status: 'queued',
+                    pendingReason: null,
+                    result: null,
+                    error: null,
+                    imageUrl: isImageFile(file) ? URL.createObjectURL(file) : null,
+                    group: batchGroup,
+                    elapsedSeconds: 0,
+                    startedAtMs: null,
+                    gpuStatus: null,
+                });
+                if (!state.activeId) state.activeId = id;
+            }
+            renderAll();
+        }
+
+        function formatDuration(seconds) {
+            return `${Number(seconds || 0).toFixed(1)}s`;
+        }
+
+        function formatGpuStatus(gpuStatus) {
+            if (!gpuStatus || !gpuStatus.available) {
+                return 'GPU --';
+            }
+            const util = Number(gpuStatus.utilization_percent || 0).toFixed(0);
+            const used = Number(gpuStatus.memory_used_mb || 0).toFixed(0);
+            const total = Number(gpuStatus.memory_total_mb || 0).toFixed(0);
+            return `GPU ${util}% ${used}/${total}MB`;
+        }
+
+        function updateRuntimeTick() {
+            if (!state.running || !state.activeProcessingId) return;
+            const item = state.files.find(f => f.id === state.activeProcessingId);
+            if (!item || item.status !== 'running' || !item.startedAtMs) return;
+            state.processingElapsedSeconds = (performance.now() - item.startedAtMs) / 1000;
+            item.elapsedSeconds = state.processingElapsedSeconds;
+            renderLiveIndicators();
+            renderQueue();
+        }
+
+        function renderLiveIndicators() {
+            refs.runtimeText.textContent = `時間 ${formatDuration(state.processingElapsedSeconds)}`;
+            refs.gpuText.textContent = formatGpuStatus(state.gpuStatus);
+        }
+
+        async function pollGpuStatus() {
+            try {
+                const res = await fetch('/api/gpu-status');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data?.gpu_status) {
+                    state.gpuStatus = data.gpu_status;
+                    renderLiveIndicators();
+                }
+            } catch {
+            }
+        }
+
+        function getActiveFile() {
+            return state.files.find(f => f.id === state.activeId) || null;
+        }
+
+        function getStatusText(fileItem) {
+            if (!fileItem) return '-';
+            if (fileItem.status === 'queued' && fileItem.pendingReason === 'cropped') {
+                return 'queued';
+            }
+            return fileItem.status;
+        }
+
+        function isCropModeForFile(fileId) {
+            return Boolean(state.cropMode && state.cropTargetId === fileId);
+        }
+
+        function clearCropState() {
+            state.cropMode = false;
+            state.cropTargetId = null;
+            state.cropPointerDown = false;
+            state.cropStart = null;
+            state.cropDraftRect = null;
+            state.cropRect = null;
+        }
+
+        function normalizeRect(startPoint, endPoint, maxWidth, maxHeight) {
+            if (!startPoint || !endPoint) return null;
+            const x1 = Math.min(startPoint.x, endPoint.x);
+            const y1 = Math.min(startPoint.y, endPoint.y);
+            const x2 = Math.max(startPoint.x, endPoint.x);
+            const y2 = Math.max(startPoint.y, endPoint.y);
+
+            const left = Math.max(0, Math.min(maxWidth, x1));
+            const top = Math.max(0, Math.min(maxHeight, y1));
+            const right = Math.max(0, Math.min(maxWidth, x2));
+            const bottom = Math.max(0, Math.min(maxHeight, y2));
+
+            const width = Math.max(0, right - left);
+            const height = Math.max(0, bottom - top);
+            if (width < 12 || height < 12) return null;
+
+            return { x: left, y: top, width, height };
+        }
+
+        function getCanvasPoint(evt) {
+            const rect = refs.canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return null;
+
+            const x = (evt.clientX - rect.left) * (refs.canvas.width / rect.width);
+            const y = (evt.clientY - rect.top) * (refs.canvas.height / rect.height);
+            return {
+                x: Math.max(0, Math.min(refs.canvas.width, x)),
+                y: Math.max(0, Math.min(refs.canvas.height, y)),
+            };
+        }
+
+        function startCropForFile(fileId) {
+            if (state.running) {
+                alert('OCR 進行中，請先停止或等待完成');
+                return;
+            }
+            const item = state.files.find(f => f.id === fileId);
+            if (!item) return;
+
+            state.activeId = item.id;
+            clearCropState();
+            state.cropMode = true;
+            state.cropTargetId = item.id;
+            state.hoverIndex = null;
+            state.selectedIndex = null;
+            renderAll();
+        }
+
+        function cancelCropForFile(fileId) {
+            if (!isCropModeForFile(fileId)) return;
+            clearCropState();
+            renderAll();
+        }
+
+        function blobToFile(blob, originalName) {
+            const baseName = String(originalName || 'image').replace(/\.[^.]+$/, '');
+            const filename = `${baseName}-crop.png`;
+            return new File([blob], filename, { type: 'image/png' });
+        }
+
+        async function applyCropForFile(fileId) {
+            if (!isCropModeForFile(fileId)) return;
+            if (state.running) {
+                alert('OCR 進行中，請先停止或等待完成');
+                return;
+            }
+
+            const item = state.files.find(f => f.id === fileId);
+            if (!item) return;
+
+            const rect = state.cropRect;
+            if (!rect) {
+                alert('請先框選裁剪區域');
+                return;
+            }
+
+            const active = getActiveFile();
+            if (!active || active.id !== item.id) {
+                alert('請先選中要裁剪的圖片');
+                return;
+            }
+
+            const src = resolveViewerImage(active);
+            let srcImg;
+            try {
+                srcImg = await loadImage(src);
+            } catch {
+                alert('載入圖片失敗，未能裁剪');
+                return;
+            }
+
+            const scaleX = srcImg.width / Math.max(1, refs.canvas.width);
+            const scaleY = srcImg.height / Math.max(1, refs.canvas.height);
+            const sx = Math.max(0, Math.floor(rect.x * scaleX));
+            const sy = Math.max(0, Math.floor(rect.y * scaleY));
+            const sw = Math.max(1, Math.floor(rect.width * scaleX));
+            const sh = Math.max(1, Math.floor(rect.height * scaleY));
+
+            if (sw < 12 || sh < 12) {
+                alert('裁剪區域太細，請重新框選');
+                return;
+            }
+
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = sw;
+            tempCanvas.height = sh;
+            const tempCtx = tempCanvas.getContext('2d');
+            if (!tempCtx) {
+                alert('無法建立裁剪畫布');
+                return;
+            }
+            tempCtx.drawImage(srcImg, sx, sy, sw, sh, 0, 0, sw, sh);
+
+            const blob = await new Promise(resolve => tempCanvas.toBlob(resolve, 'image/png'));
+            if (!blob) {
+                alert('裁剪失敗，請再試');
+                return;
+            }
+
+            const newFile = blobToFile(blob, item.file?.name);
+            const oldUrl = item.imageUrl;
+            item.file = newFile;
+            item.imageUrl = URL.createObjectURL(newFile);
+            item.status = 'queued';
+            item.pendingReason = 'cropped';
+            item.result = null;
+            item.error = null;
+            item.elapsedSeconds = 0;
+            item.startedAtMs = null;
+            item.gpuStatus = null;
+
+            if (oldUrl && oldUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(oldUrl);
+            }
+
+            clearCropState();
+            renderAll();
+        }
+
+        function renderStats() {
+            const total = state.files.length;
+            const done = state.files.filter(f => f.status === 'done').length;
+            const err = state.files.filter(f => f.status === 'error').length;
+            const queued = state.files.filter(f => f.status === 'queued').length;
+            const running = state.files.filter(f => f.status === 'running').length;
+            refs.stats.innerHTML = `
+                <div class="stat"><div class="tiny">總數</div><div>${total}</div></div>
+                <div class="stat"><div class="tiny">完成</div><div>${done}</div></div>
+                <div class="stat"><div class="tiny">錯誤</div><div>${err}</div></div>
+                <div class="stat"><div class="tiny">排隊/處理中</div><div>${queued + running}</div></div>
+            `;
+
+            const ratio = total ? Math.round((done / total) * 100) : 0;
+            refs.overallProgress.style.width = `${ratio}%`;
+            refs.overallText.textContent = `${done} / ${total} 完成`;
+        }
+
+        function renderQueue() {
+            refs.queue.innerHTML = '';
+            const grouped = {};
+            for (const bucketName of state.groupBuckets) {
+                grouped[bucketName] = grouped[bucketName] || [];
+            }
+            for (const fileItem of state.files) {
+                const groupName = (fileItem.group || 'default').trim() || 'default';
+                if (!grouped[groupName]) {
+                    grouped[groupName] = [];
+                }
+                grouped[groupName].push(fileItem);
+            }
+
+            const groupNames = Object.keys(grouped).sort((a, b) => a.localeCompare(b));
+            groupNames.forEach((groupName, sectionIdx) => {
+                const section = document.createElement('div');
+                section.className = 'group-section';
+                section.innerHTML = `
+                    <div class="group-head">
+                        <div class="group-title">分組區 ${sectionIdx + 1}</div>
+                        <div class="group-count">${grouped[groupName].length} files</div>
+                    </div>
+                `;
+
+                section.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    section.classList.add('drop-active');
+                });
+                section.addEventListener('dragleave', () => {
+                    section.classList.remove('drop-active');
+                });
+                section.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    section.classList.remove('drop-active');
+                    const draggedId = e.dataTransfer?.getData('text/plain') || state.draggingFileId;
+                    if (!draggedId) return;
+                    const dragged = state.files.find(f => f.id === draggedId);
+                    if (!dragged) return;
+                    dragged.group = groupName;
+                    renderQueue();
+                });
+                section.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (!confirm('刪除整個分組（包括入面所有圖片）？')) return;
+                    state.files = state.files.filter(fileItem => (fileItem.group || 'default') !== groupName);
+                    state.groupBuckets = state.groupBuckets.filter(name => name !== groupName);
+                    if (!state.files.find(fileItem => fileItem.id === state.activeId)) {
+                        state.activeId = state.files[0]?.id || null;
+                    }
+                    renderAll();
+                });
+
+                for (const f of grouped[groupName]) {
+                    const boxCount = Number(f.result?.summary?.box_count || 0);
+                    const canCrop = isImageFile(f.file);
+                    const div = document.createElement('div');
+                    div.className = `queue-item ${f.id === state.activeId ? 'active' : ''}`;
+                    div.draggable = true;
+                    div.innerHTML = `
+                        <div class="row">
+                            <strong>${escapeHtml(f.file.name)}</strong>
+                            <span class="status">${escapeHtml(getStatusText(f))}</span>
+                        </div>
+                        <div class="tiny">${Math.round(f.file.size / 1024)} KB</div>
+                        <div class="row" style="margin-top:4px;">
+                            <span class="group-badge">boxes: ${boxCount}</span>
+                            <span class="tiny">時間: ${formatDuration(f.elapsedSeconds || 0)}</span>
+                        </div>
+                        <div class="queue-item-actions">
+                            ${canCrop && isCropModeForFile(f.id)
+                                ? `<button type="button" class="queue-action-btn" data-crop-apply-id="${f.id}">套用裁剪</button>
+                                   <button type="button" class="queue-action-btn" data-crop-cancel-id="${f.id}">取消</button>`
+                                : (canCrop
+                                    ? `<button type="button" class="queue-action-btn" data-crop-start-id="${f.id}" ${state.running || f.status === 'running' ? 'disabled' : ''}>手動裁剪</button>`
+                                    : `<span class="tiny">PDF 不支援手動裁剪</span>`)}
+                        </div>
+                        ${canCrop && isCropModeForFile(f.id) ? '<div class="tiny" style="color:#38bdf8">喺中間預覽圖拖曳框選，之後按「套用裁剪」</div>' : ''}
+                        ${f.error ? `<div class="tiny" style="color:#ef4444">${escapeHtml(f.error)}</div>` : ''}
+                    `;
+                    div.addEventListener('dragstart', (e) => {
+                        state.draggingFileId = f.id;
+                        e.dataTransfer?.setData('text/plain', f.id);
+                        div.classList.add('dragging');
+                    });
+                    div.addEventListener('dragend', () => {
+                        state.draggingFileId = null;
+                        div.classList.remove('dragging');
+                    });
+                    div.addEventListener('click', () => {
+                        if (state.cropMode && state.cropTargetId !== f.id) {
+                            clearCropState();
+                        }
+                        state.activeId = f.id;
+                        state.hoverIndex = null;
+                        state.selectedIndex = null;
+                        renderAll();
+                    });
+                    const cropStartBtn = div.querySelector('[data-crop-start-id]');
+                    if (cropStartBtn) {
+                        cropStartBtn.addEventListener('click', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            startCropForFile(f.id);
+                        });
+                    }
+                    const cropApplyBtn = div.querySelector('[data-crop-apply-id]');
+                    if (cropApplyBtn) {
+                        cropApplyBtn.addEventListener('click', async (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            await applyCropForFile(f.id);
+                        });
+                    }
+                    const cropCancelBtn = div.querySelector('[data-crop-cancel-id]');
+                    if (cropCancelBtn) {
+                        cropCancelBtn.addEventListener('click', (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            cancelCropForFile(f.id);
+                        });
+                    }
+                    div.addEventListener('contextmenu', (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!confirm('刪除呢張圖片？')) return;
+                        state.files = state.files.filter(fileItem => fileItem.id !== f.id);
+                        if (!state.files.find(fileItem => fileItem.id === state.activeId)) {
+                            state.activeId = state.files[0]?.id || null;
+                        }
+                        renderAll();
+                    });
+                    section.appendChild(div);
+                }
+
+                refs.queue.appendChild(section);
+            });
+        }
+
+        async function generateMarkdown(active) {
+            if (!active?.result) {
+                refs.markdownBox.value = '';
+                return;
+            }
+            if (active.result.input_type === 'pdf') {
+                refs.markdownBox.value = String(active.result.full_text || active.result.markdown_clean || '');
+                return;
+            }
+            if (!active.result.items) {
+                refs.markdownBox.value = '';
+                return;
+            }
+            const res = await fetch('/api/markdown', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    items: active.result.items,
+                    annotated: refs.annotatedMd.checked,
+                    threshold: state.threshold,
+                }),
+            });
+            const data = await res.json();
+            refs.markdownBox.value = data.markdown || '';
+        }
+
+        function renderResultPanel() {
+            const active = getActiveFile();
+            const result = active?.result;
+            if (!result) {
+                refs.resultPanel.innerHTML = '<div class="tiny">尚未有結果</div>';
+                refs.markdownBox.value = '';
+                return;
+            }
+
+            if (state.activeTab === 'pipeline') {
+                const steps = result.input_type === 'pdf'
+                    ? (Array.isArray(getActivePdfPageResult(active)?.pipeline_steps) ? getActivePdfPageResult(active).pipeline_steps : [])
+                    : (Array.isArray(result.pipeline_steps) ? result.pipeline_steps : []);
+                if (!steps.length) {
+                    refs.resultPanel.innerHTML = '<div class="tiny">等待 pipeline step...</div>';
+                    return;
+                }
+
+                const cards = steps.map(step => {
+                    const summary = step.ocr_summary || {};
+                    const score = Number(summary.avg_confidence || 0);
+                    const boxCount = Number(summary.box_count || 0);
+                    const selected = Boolean(step.selected);
+                    const imgSrc = step.preview_base64
+                        ? `data:image/png;base64,${step.preview_base64}`
+                        : '';
+
+                    return `<div class="pipeline-card ${selected ? 'selected' : ''}">
+                        <div class="row">
+                            <strong>#${step.index} ${escapeHtml(step.name || 'step')}</strong>
+                            <span class="status">${selected ? 'selected' : 'candidate'}</span>
+                        </div>
+                        ${imgSrc ? `<img class="pipeline-img" src="${imgSrc}" alt="${escapeHtml(step.name || 'step')}" />` : '<div class="tiny">無圖片</div>'}
+                        <div class="pipeline-meta">
+                            <div class="stat"><div class="tiny">boxes</div><div>${boxCount}</div></div>
+                            <div class="stat"><div class="tiny">avg conf</div><div>${score.toFixed(3)}</div></div>
+                        </div>
+                        <div class="pipeline-note">${escapeHtml(step.markdown_clean || '') || '(empty)'}</div>
+                    </div>`;
+                }).join('');
+
+                refs.resultPanel.innerHTML = cards;
+                return;
+            }
+
+            if (state.activeTab === 'raw') {
+                refs.resultPanel.innerHTML = `<pre style="white-space:pre-wrap">${escapeHtml(JSON.stringify(result, null, 2))}</pre>`;
+                return;
+            }
+
+            if (state.activeTab === 'structured') {
+                const lines = getDisplayItems(active).map(item => {
+                    const score = Number(item.score || 0);
+                    return `<div class="list-item ${score < state.threshold ? 'low' : ''}">
+                        <div class="row"><strong>#${item.index}</strong><span>${score.toFixed(3)}</span></div>
+                        <div>${escapeHtml(item.text || '')}</div>
+                    </div>`;
+                }).join('');
+                const pageHead = result.input_type === 'pdf'
+                    ? `<div class="tiny" style="margin-bottom:8px">第 ${Number(state.activePdfPage || 0) + 1} / ${Array.isArray(result.pages) ? result.pages.length : 0} 頁</div>`
+                    : '';
+                refs.resultPanel.innerHTML = `${pageHead}${lines || '<div class="tiny">無資料</div>'}`;
+                return;
+            }
+
+            if (result.input_type === 'pdf') {
+                const pages = Array.isArray(result.pages) ? result.pages : [];
+                const safeIndex = Math.max(0, Math.min(pages.length - 1, Number(state.activePdfPage || 0)));
+                if (safeIndex !== state.activePdfPage) {
+                    state.activePdfPage = safeIndex;
+                }
+                const page = pages[safeIndex] || null;
+                const pageItems = page?.items || [];
+                const pageNav = pages.length
+                    ? `<div class="row" style="margin-bottom:8px;gap:6px;flex-wrap:wrap;">
+                        <button type="button" id="pdfPrevPageBtn" ${safeIndex <= 0 ? 'disabled' : ''}>上一頁</button>
+                        <span class="tiny">第 ${safeIndex + 1} / ${pages.length} 頁</span>
+                        <button type="button" id="pdfNextPageBtn" ${safeIndex >= pages.length - 1 ? 'disabled' : ''}>下一頁</button>
+                    </div>`
+                    : '';
+
+                const rows = pageItems
+                    .filter(item => !state.showLowOnly || Number(item.score || 0) < state.threshold)
+                    .map(item => {
+                        const score = Number(item.score || 0);
+                        const noText = !(item.text || '').trim();
+                        const cls = [
+                            'list-item',
+                            score < state.threshold ? 'low' : '',
+                            noText ? 'no-text' : '',
+                            state.selectedIndex === item.index ? 'active' : '',
+                        ].join(' ');
+                        return `<div class="${cls}" data-idx="${item.index}">
+                            <div class="row"><strong>#${item.index}</strong><span>${score.toFixed(3)}</span></div>
+                            <div>${escapeHtml(item.text || '(empty)')}</div>
+                        </div>`;
+                    }).join('');
+
+                const fullText = String(result.full_text || result.markdown_clean || '').trim();
+                refs.resultPanel.innerHTML = `${pageNav}
+                    ${rows || '<div class="tiny">本頁無資料</div>'}
+                    <div class="section" style="margin-top:10px;padding:8px;">
+                        <div class="tiny" style="margin-bottom:6px">全文彙總</div>
+                        <pre style="white-space:pre-wrap">${escapeHtml(fullText || '(empty)')}</pre>
+                    </div>`;
+
+                const prevBtn = document.getElementById('pdfPrevPageBtn');
+                const nextBtn = document.getElementById('pdfNextPageBtn');
+                if (prevBtn) {
+                    prevBtn.addEventListener('click', () => {
+                        state.activePdfPage = Math.max(0, state.activePdfPage - 1);
+                        state.hoverIndex = null;
+                        state.selectedIndex = null;
+                        renderResultPanel();
+                        drawViewer();
+                    });
+                }
+                if (nextBtn) {
+                    nextBtn.addEventListener('click', () => {
+                        state.activePdfPage = Math.min(pages.length - 1, state.activePdfPage + 1);
+                        state.hoverIndex = null;
+                        state.selectedIndex = null;
+                        renderResultPanel();
+                        drawViewer();
+                    });
+                }
+
+                for (const node of refs.resultPanel.querySelectorAll('[data-idx]')) {
+                    const idx = Number(node.getAttribute('data-idx'));
+                    node.addEventListener('mouseenter', () => {
+                        state.hoverIndex = idx;
+                        drawViewer();
+                    });
+                    node.addEventListener('mouseleave', () => {
+                        state.hoverIndex = null;
+                        drawViewer();
+                    });
+                    node.addEventListener('click', () => {
+                        state.selectedIndex = idx;
+                        drawViewer();
+                        renderResultPanel();
+                    });
+                }
+                return;
+            }
+
+            const rows = getDisplayItems(active)
+                .filter(item => !state.showLowOnly || Number(item.score || 0) < state.threshold)
+                .map(item => {
+                    const score = Number(item.score || 0);
+                    const noText = !(item.text || '').trim();
+                    const cls = [
+                        'list-item',
+                        score < state.threshold ? 'low' : '',
+                        noText ? 'no-text' : '',
+                        state.selectedIndex === item.index ? 'active' : '',
+                    ].join(' ');
+                    return `<div class="${cls}" data-idx="${item.index}">
+                        <div class="row"><strong>#${item.index}</strong><span>${score.toFixed(3)}</span></div>
+                        <div>${escapeHtml(item.text || '(empty)')}</div>
+                    </div>`;
+                }).join('');
+            refs.resultPanel.innerHTML = rows || '<div class="tiny">無資料</div>';
+
+            for (const node of refs.resultPanel.querySelectorAll('[data-idx]')) {
+                const idx = Number(node.getAttribute('data-idx'));
+                node.addEventListener('mouseenter', () => {
+                    state.hoverIndex = idx;
+                    drawViewer();
+                });
+                node.addEventListener('mouseleave', () => {
+                    state.hoverIndex = null;
+                    drawViewer();
+                });
+                node.addEventListener('click', () => {
+                    state.selectedIndex = idx;
+                    drawViewer();
+                    renderResultPanel();
+                });
+            }
+        }
+
+        async function drawViewer() {
+            const active = getActiveFile();
+            if (!active) {
+                refs.canvas.width = 0;
+                refs.canvas.height = 0;
+                return;
+            }
+            const source = resolveViewerImage(active);
+            if (!source) {
+                refs.canvas.width = 0;
+                refs.canvas.height = 0;
+                return;
+            }
+            const img = await loadImage(source);
+            refs.canvas.width = img.width;
+            refs.canvas.height = img.height;
+            ctx.clearRect(0, 0, refs.canvas.width, refs.canvas.height);
+            ctx.drawImage(img, 0, 0);
+
+            const sourceDims = resolveViewerSourceDimensions(active, refs.canvas.width, refs.canvas.height);
+            const scaleX = refs.canvas.width / sourceDims.width;
+            const scaleY = refs.canvas.height / sourceDims.height;
+
+            const items = getDisplayItems(active);
+            for (const item of items) {
+                if (!Array.isArray(item.poly) || item.poly.length < 2) continue;
+                const idx = Number(item.index);
+                const isHover = idx === state.hoverIndex;
+                const isSelected = idx === state.selectedIndex;
+                const low = Number(item.score || 0) < state.threshold;
+                ctx.strokeStyle = isSelected ? '#38bdf8' : (isHover ? '#a78bfa' : (low ? '#f59e0b' : '#22c55e'));
+                ctx.lineWidth = isSelected ? 3 : (isHover ? 2.5 : 2);
+                const scaled = item.poly.map(point => {
+                    const x = Math.min(refs.canvas.width - 1, Math.max(0, Number(point[0] || 0) * scaleX));
+                    const y = Math.min(refs.canvas.height - 1, Math.max(0, Number(point[1] || 0) * scaleY));
+                    return [x, y];
+                });
+                ctx.beginPath();
+                ctx.moveTo(scaled[0][0], scaled[0][1]);
+                for (let i = 1; i < scaled.length; i += 1) {
+                    ctx.lineTo(scaled[i][0], scaled[i][1]);
+                }
+                ctx.closePath();
+                ctx.stroke();
+            }
+
+            if (isCropModeForFile(active.id)) {
+                const rect = state.cropPointerDown ? state.cropDraftRect : (state.cropRect || state.cropDraftRect);
+                if (rect) {
+                    ctx.save();
+                    ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+                    ctx.fillRect(0, 0, refs.canvas.width, refs.canvas.height);
+                    ctx.clearRect(rect.x, rect.y, rect.width, rect.height);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([6, 4]);
+                    ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
+                    ctx.restore();
+                }
+            }
+        }
+
+        function resolveViewerSourceDimensions(active, fallbackWidth, fallbackHeight) {
+            const result = active?.result;
+            const steps = result?.input_type === 'pdf'
+                ? (Array.isArray(getActivePdfPageResult(active)?.pipeline_steps) ? getActivePdfPageResult(active).pipeline_steps : [])
+                : (Array.isArray(result?.pipeline_steps) ? result.pipeline_steps : []);
+            const bestIndex = Number(result?.best_step_index);
+            const resolvedBestIndex = result?.input_type === 'pdf'
+                ? Number(getActivePdfPageResult(active)?.best_step_index)
+                : bestIndex;
+            if (Number.isInteger(resolvedBestIndex) && resolvedBestIndex >= 0 && resolvedBestIndex < steps.length) {
+                const bestStep = steps[resolvedBestIndex];
+                const width = Number(bestStep?.image_width || 0);
+                const height = Number(bestStep?.image_height || 0);
+                if (width > 0 && height > 0) {
+                    return { width, height };
+                }
+            }
+            return {
+                width: fallbackWidth || 1,
+                height: fallbackHeight || 1,
+            };
+        }
+
+        function resolveViewerImage(active) {
+            const result = active?.result;
+            const steps = result?.input_type === 'pdf'
+                ? (Array.isArray(getActivePdfPageResult(active)?.pipeline_steps) ? getActivePdfPageResult(active).pipeline_steps : [])
+                : (Array.isArray(result?.pipeline_steps) ? result.pipeline_steps : []);
+            const bestIndex = result?.input_type === 'pdf'
+                ? Number(getActivePdfPageResult(active)?.best_step_index)
+                : Number(result?.best_step_index);
+
+            if (Number.isInteger(bestIndex) && bestIndex >= 0 && bestIndex < steps.length) {
+                const bestStep = steps[bestIndex];
+                if (bestStep?.preview_base64) {
+                    return `data:image/png;base64,${bestStep.preview_base64}`;
+                }
+            }
+            return active.imageUrl || null;
+        }
+
+        function loadImage(src) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.onerror = reject;
+                img.src = src;
+            });
+        }
+
+        function parseSseBlock(block) {
+            const lines = block.split('\n');
+            let eventName = 'message';
+            const dataLines = [];
+            for (const line of lines) {
+                if (line.startsWith('event:')) {
+                    eventName = line.slice(6).trim();
+                } else if (line.startsWith('data:')) {
+                    dataLines.push(line.slice(5).trimStart());
+                }
+            }
+            if (!dataLines.length) return null;
+
+            try {
+                return { eventName, payload: JSON.parse(dataLines.join('\n')) };
+            } catch {
+                return null;
+            }
+        }
+
+        function applyStepToResult(item, payload) {
+            if (!payload?.step) return;
+
+            if (!item.result) {
+                item.result = {
+                    items: [],
+                    pipeline_steps: [],
+                };
+            }
+
+            const currentSteps = Array.isArray(item.result.pipeline_steps) ? item.result.pipeline_steps.slice() : [];
+            currentSteps[payload.step.index] = payload.step;
+
+            const compactSteps = currentSteps.filter(Boolean).map(step => ({ ...step }));
+            const bestIndex = Number(payload.best_index);
+
+            if (Number.isInteger(bestIndex)) {
+                for (const step of compactSteps) {
+                    step.selected = step.index === bestIndex;
+                }
+                item.result.best_step_index = bestIndex;
+            }
+
+            item.result.pipeline_steps = compactSteps;
+        }
+
+        function applySseEvent(item, eventName, payload) {
+            if (typeof payload?.elapsed_seconds === 'number') {
+                item.elapsedSeconds = payload.elapsed_seconds;
+                if (item.id === state.activeProcessingId) {
+                    state.processingElapsedSeconds = payload.elapsed_seconds;
+                }
+            }
+            if (payload?.gpu_status) {
+                item.gpuStatus = payload.gpu_status;
+                state.gpuStatus = payload.gpu_status;
+            }
+
+            if (eventName === 'step_result') {
+                applyStepToResult(item, payload);
+                return;
+            }
+
+            if (eventName === 'start') {
+                return;
+            }
+
+            if (eventName === 'final') {
+                item.result = payload?.result || null;
+                state.activePdfPage = 0;
+                return;
+            }
+
+            if (eventName === 'error') {
+                throw new Error(payload?.error || 'OCR failed');
+            }
+        }
+
+        async function runOCRForFile(item) {
+            item.status = 'running';
+            item.pendingReason = null;
+            item.error = null;
+            item.result = { items: [], pipeline_steps: [] };
+            item.elapsedSeconds = 0;
+            item.startedAtMs = performance.now();
+            state.activeProcessingId = item.id;
+            state.processingElapsedSeconds = 0;
+            renderAll();
+
+            const form = new FormData();
+            form.append('file', item.file);
+            form.append('min_confidence', String(state.minConfidence));
+            form.append('ocr_lang', state.ocrLang);
+
+            const res = await fetch('/api/ocr', {
+                method: 'POST',
+                body: form,
+                headers: { 'Accept': 'text/event-stream' },
+            });
+            if (!res.ok) throw new Error('OCR failed');
+            if (!res.body) throw new Error('No response body');
+
+            const reader = res.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = '';
+            let gotFinal = false;
+
+            while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+
+                buffer += decoder.decode(value, { stream: true });
+                const blocks = buffer.split('\n\n');
+                buffer = blocks.pop() || '';
+
+                for (const block of blocks) {
+                    const event = parseSseBlock(block);
+                    if (!event) continue;
+
+                    applySseEvent(item, event.eventName, event.payload);
+                    if (event.eventName === 'final') {
+                        gotFinal = true;
+                    }
+
+                    if (item.id === state.activeId) {
+                        renderAll();
+                    }
+                }
+            }
+
+            if (!gotFinal) {
+                throw new Error('OCR stream ended without final result');
+            }
+
+            item.status = 'done';
+            item.startedAtMs = null;
+        }
+
+        async function startQueue() {
+            if (state.running) return;
+            clearCropState();
+            state.running = true;
+            state.stopRequested = false;
+            if (state.runtimeTimer) {
+                clearInterval(state.runtimeTimer);
+            }
+            state.runtimeTimer = setInterval(updateRuntimeTick, 250);
+            if (state.gpuPollTimer) {
+                clearInterval(state.gpuPollTimer);
+            }
+            state.gpuPollTimer = setInterval(() => {
+                pollGpuStatus().catch(() => {});
+            }, 1000);
+            pollGpuStatus().catch(() => {});
+            renderAll();
+
+            for (const item of state.files) {
+                if (state.stopRequested) break;
+                if (item.status === 'done') continue;
+
+                while (state.paused && !state.stopRequested) {
+                    await sleep(120);
+                }
+                if (state.stopRequested) break;
+
+                state.activeId = item.id;
+                try {
+                    await runOCRForFile(item);
+                } catch (err) {
+                    item.status = 'error';
+                    item.error = err.message || String(err);
+                    item.startedAtMs = null;
+                }
+                await generateMarkdown(getActiveFile());
+                await drawViewer();
+                renderAll();
+            }
+
+            state.running = false;
+            state.activeProcessingId = null;
+            if (state.runtimeTimer) {
+                clearInterval(state.runtimeTimer);
+                state.runtimeTimer = null;
+            }
+            if (state.gpuPollTimer) {
+                clearInterval(state.gpuPollTimer);
+                state.gpuPollTimer = null;
+            }
+            renderAll();
+        }
+
+        function stopQueue() {
+            state.stopRequested = true;
+            state.running = false;
+            state.paused = false;
+            state.activeProcessingId = null;
+            clearCropState();
+            if (state.runtimeTimer) {
+                clearInterval(state.runtimeTimer);
+                state.runtimeTimer = null;
+            }
+            if (state.gpuPollTimer) {
+                clearInterval(state.gpuPollTimer);
+                state.gpuPollTimer = null;
+            }
+            for (const f of state.files) {
+                if (f.status === 'running') {
+                    f.status = 'queued';
+                    f.startedAtMs = null;
+                }
+            }
+            renderAll();
+        }
+
+        function downloadText(text, filename, type) {
+            const blob = new Blob([text], { type });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function renderAll() {
+            renderStats();
+            renderQueue();
+            renderResultPanel();
+            drawViewer().catch(() => {});
+            refs.pauseBtn.textContent = state.paused ? '繼續' : '暫停';
+            refs.thVal.textContent = state.threshold.toFixed(2);
+            renderLiveIndicators();
+        }
+
+        function setMinConfidence(value) {
+            state.minConfidence = value;
+            refs.conf0Btn.classList.toggle('active', value === 0.0);
+            refs.conf05Btn.classList.toggle('active', value === 0.5);
+            refs.conf07Btn.classList.toggle('active', value === 0.7);
+        }
+
+        refs.fileInput.addEventListener('change', (e) => addFiles(e.target.files || []));
+        refs.startBtn.addEventListener('click', startQueue);
+        refs.pauseBtn.addEventListener('click', () => {
+            state.paused = !state.paused;
+            renderAll();
+        });
+        refs.stopBtn.addEventListener('click', stopQueue);
+        refs.addGroupBtn.addEventListener('click', createEmptyGroup);
+        refs.conf0Btn.addEventListener('click', () => setMinConfidence(0.0));
+        refs.conf05Btn.addEventListener('click', () => setMinConfidence(0.5));
+        refs.conf07Btn.addEventListener('click', () => setMinConfidence(0.7));
+        refs.ocrLangSelect.addEventListener('change', (e) => {
+            state.ocrLang = String(e.target.value || 'auto');
+        });
+
+        refs.threshold.addEventListener('input', (e) => {
+            state.threshold = Number(e.target.value || 0.85);
+            renderAll();
+            generateMarkdown(getActiveFile()).catch(() => {});
+        });
+        refs.showLowOnly.addEventListener('change', (e) => {
+            state.showLowOnly = Boolean(e.target.checked);
+            renderResultPanel();
+        });
+
+        refs.annotatedMd.addEventListener('change', () => {
+            generateMarkdown(getActiveFile()).catch(() => {});
+        });
+        refs.regenMdBtn.addEventListener('click', () => {
+            generateMarkdown(getActiveFile()).catch(() => {});
+        });
+        refs.copyMdBtn.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(refs.markdownBox.value || '');
+            } catch {
+                alert('Copy failed');
+            }
+        });
+
+        refs.exportMdBtn.addEventListener('click', () => {
+            const doneFiles = state.files.filter(f => f.status === 'done' && f.result);
+            if (!doneFiles.length) {
+                alert('未有可匯出結果');
+                return;
+            }
+
+            const grouped = {};
+            for (const fileItem of doneFiles) {
+                const groupName = (fileItem.group || 'default').trim() || 'default';
+                if (!grouped[groupName]) {
+                    grouped[groupName] = [];
+                }
+                grouped[groupName].push(fileItem);
+            }
+
+            const lines = ['# OCR Grouped Output'];
+            for (const groupName of Object.keys(grouped).sort()) {
+                lines.push(`## Group: ${groupName}`);
+                for (const fileItem of grouped[groupName]) {
+                    const body = String(fileItem.result?.markdown_clean || '').trim() || '(empty)';
+                    lines.push(`### ${fileItem.file.name}`);
+                    lines.push(body);
+                }
+            }
+            downloadText(lines.join('\n\n'), 'ocr-output-grouped.md', 'text/markdown;charset=utf-8');
+        });
+        refs.exportJsonBtn.addEventListener('click', () => {
+            const payload = state.files.map(f => ({
+                name: f.file.name,
+                status: f.status,
+                error: f.error,
+                result: f.result,
+            }));
+            downloadText(JSON.stringify(payload, null, 2), 'ocr-output.json', 'application/json;charset=utf-8');
+        });
+
+        for (const tabBtn of document.querySelectorAll('[data-tab]')) {
+            tabBtn.addEventListener('click', () => {
+                state.activeTab = tabBtn.getAttribute('data-tab');
+                document.querySelectorAll('[data-tab]').forEach(btn => btn.classList.remove('active'));
+                tabBtn.classList.add('active');
+                renderResultPanel();
+            });
+        }
+
+        refs.dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            refs.dropzone.style.borderColor = '#38bdf8';
+        });
+        refs.dropzone.addEventListener('dragleave', () => {
+            refs.dropzone.style.borderColor = '#334155';
+        });
+        refs.dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            refs.dropzone.style.borderColor = '#334155';
+            addFiles(e.dataTransfer?.files || []);
+        });
+
+        refs.canvas.addEventListener('mousedown', (e) => {
+            const active = getActiveFile();
+            if (!active || !isCropModeForFile(active.id)) return;
+            const point = getCanvasPoint(e);
+            if (!point) return;
+            state.cropPointerDown = true;
+            state.cropStart = point;
+            state.cropDraftRect = null;
+            state.cropRect = null;
+            drawViewer().catch(() => {});
+        });
+
+        refs.canvas.addEventListener('mousemove', (e) => {
+            if (!state.cropPointerDown) return;
+            const active = getActiveFile();
+            if (!active || !isCropModeForFile(active.id)) return;
+            const point = getCanvasPoint(e);
+            if (!point) return;
+            state.cropDraftRect = normalizeRect(
+                state.cropStart,
+                point,
+                refs.canvas.width,
+                refs.canvas.height,
+            );
+            drawViewer().catch(() => {});
+        });
+
+        refs.canvas.addEventListener('mouseup', (e) => {
+            if (!state.cropPointerDown) return;
+            const active = getActiveFile();
+            if (!active || !isCropModeForFile(active.id)) return;
+            const point = getCanvasPoint(e);
+            state.cropPointerDown = false;
+            const finalRect = normalizeRect(
+                state.cropStart,
+                point || state.cropStart,
+                refs.canvas.width,
+                refs.canvas.height,
+            );
+            state.cropDraftRect = finalRect;
+            state.cropRect = finalRect;
+            drawViewer().catch(() => {});
+        });
+
+        refs.canvas.addEventListener('mouseleave', () => {
+            if (!state.cropPointerDown) return;
+            state.cropPointerDown = false;
+            state.cropRect = state.cropDraftRect;
+            drawViewer().catch(() => {});
+        });
+
+        setMinConfidence(0.5);
+        refs.ocrLangSelect.value = 'auto';
+        renderAll();
+    </script>
+</body>
+</html>
